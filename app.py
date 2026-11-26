@@ -3,6 +3,12 @@ import numpy as np
 import streamlit as st
 from ultralytics import YOLO
 
+from traffic_sign_ui import (
+    annotate_detections,
+    build_cards_html,
+    collect_detections,
+)
+
 # 1. Từ điển ánh xạ Mã biển báo -> Tên tiếng Việt đầy đủ
 SIGN_NAMES = {
     "DP-135": "Hết tất cả các lệnh cấm",
@@ -136,37 +142,57 @@ elif source_type == "Tải Ảnh Lên":
     
     if uploaded_file is not None:
         file_bytes = np.asarray(bytearray(uploaded_file.read()), dtype=np.uint8)
-        image = cv2.imdecode(file_bytes, 1)
-        
-        results = model.predict(source=image, conf=conf_threshold)
-        
-        for r in results:
-            if r.obb is not None and len(r.obb) > 0:
-                xyxyxyxy = r.obb.xyxyxyxy.cpu().numpy()
-                classes = r.obb.cls.cpu().numpy()
-                confs = r.obb.conf.cpu().numpy()
-                
-                for points, cls_id, conf in zip(xyxyxyxy, classes, confs):
-                    pts = points.reshape((-1, 1, 2)).astype(np.int32)
-                    
-                    raw_name = model.names[int(cls_id)]
-                    full_name = SIGN_NAMES.get(raw_name, "")
-                    
-                    if full_name:
-                        label = f"{raw_name}: {full_name} ({conf*100:.0f}%)"
-                    else:
-                        label = f"{raw_name} ({conf*100:.0f}%)"
-                    
-                    cv2.polylines(image, [pts], isClosed=True, color=(0, 255, 0), thickness=3)
-                    
-                    top_point = tuple(pts[0][0])
-                    text_x, text_y = top_point[0], max(top_point[1] - 10, 25)
-                    (text_w, text_h), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.7, 2)
-                    cv2.rectangle(image, (text_x, text_y - text_h - 5), (text_x + text_w, text_y + 5), (0, 0, 0), -1)
-                    cv2.putText(image, label, (text_x, text_y), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 255), 2, cv2.LINE_AA)
-            
-        col1, col2 = st.columns(2)
-        with col1:
-            st.image(cv2.cvtColor(cv2.imdecode(file_bytes, 1), cv2.COLOR_BGR2RGB), caption="Ảnh gốc", use_container_width=True)
-        with col2:
-            st.image(cv2.cvtColor(image, cv2.COLOR_BGR2RGB), caption="Kết quả nhận diện", use_container_width=True)
+        image = cv2.imdecode(file_bytes, cv2.IMREAD_COLOR)
+
+        if image is None:
+            st.error("Không thể đọc file ảnh. Vui lòng thử ảnh JPG/PNG khác.")
+        else:
+            # Chỉ lấy kết quả detection một lần, dùng chung cho ảnh và card.
+            detections = collect_detections(model, image, conf_threshold, SIGN_NAMES)
+            annotated_image = annotate_detections(image, detections)
+
+            # Hai ảnh cạnh nhau; trên màn hình hẹp thì xếp dọc.
+            st.markdown(
+                """
+                <style>
+                @media (max-width: 760px) {
+                  div[data-testid="stHorizontalBlock"] {
+                    flex-wrap: wrap;
+                  }
+                  div[data-testid="stHorizontalBlock"] > div {
+                    min-width: 100%;
+                  }
+                }
+                </style>
+                """,
+                unsafe_allow_html=True,
+            )
+            col1, col2 = st.columns(2, gap="large")
+            with col1:
+                st.image(
+                    cv2.cvtColor(image, cv2.COLOR_BGR2RGB),
+                    caption="Ảnh gốc",
+                    width="stretch",
+                )
+            with col2:
+                st.image(
+                    cv2.cvtColor(annotated_image, cv2.COLOR_BGR2RGB),
+                    caption="Ảnh nhận diện",
+                    width="stretch",
+                )
+
+            # Khu vực thông tin nằm dưới cả hai ảnh, không chen lên ảnh.
+            st.markdown("---")
+            st.subheader("Thông tin các biển báo được nhận diện")
+
+            if not detections:
+                st.warning("Không phát hiện biển báo giao thông trong ảnh")
+            else:
+                st.caption(
+                    f"Phát hiện {len(detections)} biển báo. "
+                    "Số thứ tự trên ảnh nhận diện khớp với số trong các thẻ bên dưới."
+                )
+                st.markdown(
+                    build_cards_html(detections),
+                    unsafe_allow_html=True,
+                )

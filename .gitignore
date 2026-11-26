@@ -1,2 +1,28 @@
 
+# Python
 __pycache__/
+*.py[cod]
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+
+# Cache
+.pytest_cache/
+.mypy_cache/
+
+# Environment
+.env
+.env.*
+
+# Training outputs
+runs/
+
+# OS
+.DS_Store
+Thumbs.db

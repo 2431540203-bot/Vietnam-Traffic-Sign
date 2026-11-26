@@ -1,0 +1,12 @@
+# Thư viện cần cho project (yolov8-OBB + Streamlit)
+# Cài:  pip install -r requirements.txt
+#
+# Lưu ý: KHÔNG cần khai báo torch / torchvision.
+# Ultralytics tự kéo bản torch phù hợp với Python và máy của bạn
+# (máy không có GPU NVIDIA thì pip lấy bản CPU, khoảng 250 MB).
+
+ultralytics>=8.3.0
+streamlit>=1.36.0
+opencv-python>=4.9.0
+numpy>=1.26.0
+pillow>=10.0.0
